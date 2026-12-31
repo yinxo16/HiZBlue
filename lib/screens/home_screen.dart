@@ -14,6 +14,7 @@ import '../widgets/profiles_sheet.dart';
 import '../widgets/update_dialog.dart';
 import 'controller_editor_screen.dart';
 import 'flash_esp32_screen.dart';
+import 'memory_card_screen.dart';
 import 'scanner_sheet.dart';
 
 /// Vista principal de control de los 4 puertos del adaptador BlueRetro.
@@ -111,6 +112,14 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ControllerEditorScreen(initialPortIndex: portIndex),
+      ),
+    );
+  }
+
+  void _openMemoryCardScreen(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const MemoryCardScreen(),
       ),
     );
   }
@@ -296,6 +305,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     _openFlashScreen(context);
                   } else if (value == 'profiles') {
                     _openProfiles(context);
+                  } else if (value == 'mc') {
+                    _openMemoryCardScreen(context);
                   } else if (value == 'sync') {
                     provider.refreshAllPorts();
                   } else if (value == 'language') {
@@ -339,6 +350,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       dense: true,
                       leading: const Icon(Icons.bookmarks_outlined),
                       title: Text(s.menuFavoriteProfiles),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'mc',
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.sd_storage_rounded),
+                      title: Text(s.menuMemoryCard),
                     ),
                   ),
                   PopupMenuItem(

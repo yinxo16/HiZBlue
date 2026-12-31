@@ -1,0 +1,100 @@
+name: Rebuild BlueRetro HW1 Firmwares (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      firmware_version:
+        description: 'Firmware version tag for manifest.json (e.g. 1.7.0)'
+        required: true
+        default: '1.7.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-commit-firmwares:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/darthcloud/idf-blueretro:v5.5.0_2024-12-02
+    steps:
+      - name: Clonar repositorio HiZBlue
+        run: |
+          git clone https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git app-repo
+
+      - name: Clonar BlueRetro base y aplicar parches HW1
+        run: |
+          git clone https://github.com/darthcloud/BlueRetro.git BlueRetro
+          cd BlueRetro
+          git checkout e1a9831a875f5313a923160a1379a7ebbfaa2b11
+          git submodule update --init --recursive --depth 1
+          cp ../app-repo/firmware/port_ctrl.h main/adapter/port_ctrl.h
+          cp ../app-repo/firmware/port_ctrl.c main/adapter/port_ctrl.c
+          git apply --check ../app-repo/firmware/blueretro_hw1.patch
+          git apply ../app-repo/firmware/blueretro_hw1.patch
+
+      - name: Compilar los 22 firmwares BlueRetro HW1 modificados
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          FW_VER="${{ github.event.inputs.firmware_version }}"
+          OUT_DIR="$(pwd)/app-repo/firmwares/hw1"
+          mkdir -p "$OUT_DIR"
+          rm -f "$OUT_DIR"/*.bin
+          cd BlueRetro
+          CONFIGS=(
+            universal n64 gamecube playstation
+            nes snes genesis saturn dreamcast
+            pc_engine 3do jaguar cdi pcfx
+            virtualboy wii_extension gbahd jvs_arcade
+            parallel_1p parallel_1p_3v3 parallel_2p parallel_2p_3v3
+          )
+          for cfg in "${CONFIGS[@]}"; do
+            echo "=== Compilando BlueRetro HW1: ${cfg} ==="
+            printf "v%s-mod hw1 %s" "$FW_VER" "$cfg" | cut -c -31 > version.txt
+            cp "configs/hw1/${cfg}" sdkconfig
+            rm -f build/BlueRetro_hw1_*.bin
+            BR_HW=_hw1 BR_SYS="_${cfg}" idf.py reconfigure build
+            cp "build/BlueRetro_hw1_${cfg}.bin" "$OUT_DIR/BlueRetro_hw1_${cfg}.bin"
+            if [ ! -f "$OUT_DIR/bootloader.bin" ]; then
+              cp build/bootloader/bootloader.bin "$OUT_DIR/bootloader.bin"
+              cp build/partition_table/partition-table.bin "$OUT_DIR/partition-table.bin"
+              cp build/ota_data_initial.bin "$OUT_DIR/ota_data_initial.bin"
+            fi
+          done
+
+      - name: Regenerar manifest.json con hashes SHA-256
+        run: |
+          python3 -c '
+          import glob, hashlib, json, os
+          base = "app-repo/firmwares/hw1"
+          files = {}
+          for p in sorted(glob.glob(os.path.join(base, "*.bin"))):
+              name = os.path.basename(p)
+              with open(p, "rb") as f:
+                  data = f.read()
+              files[name] = {
+                  "size": len(data),
+                  "sha256": hashlib.sha256(data).hexdigest(),
+              }
+          manifest = {
+              "version": "${{ github.event.inputs.firmware_version }}",
+              "base_path": "firmwares/hw1",
+              "files": files,
+          }
+          with open(os.path.join(base, "manifest.json"), "w") as f:
+              json.dump(manifest, f, indent=2)
+          print(f"Generated manifest.json v{manifest[\"version\"]} with {len(files)} binaries")
+          '
+
+      - name: Guardar firmwares actualizados en el repositorio
+        run: |
+          cd app-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add firmwares/hw1/
+          if git diff --cached --quiet; then
+            echo "Sin cambios en los binarios."
+          else
+            git commit -m "chore(firmware): rebuild 22 HW1 firmwares v${{ github.event.inputs.firmware_version }}"
+            git push origin HEAD:main
+          fi

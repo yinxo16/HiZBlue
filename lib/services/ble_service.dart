@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -24,6 +25,8 @@ class BlueRetroBleService {
   static final Guid _inCfgDataGuid = Guid(BlueRetroUuids.inCfgDataCharUuid);
   static final Guid _cfgCmdGuid = Guid(BlueRetroUuids.cfgCmdCharUuid);
   static final Guid _otaDataGuid = Guid(BlueRetroUuids.otaDataCharUuid);
+  static final Guid _mcCtrlGuid = Guid(BlueRetroUuids.mcCtrlCharUuid);
+  static final Guid _mcDataGuid = Guid(BlueRetroUuids.mcDataCharUuid);
 
   BluetoothDevice? _connectedDevice;
   BluetoothCharacteristic? _portCtrlChar;
@@ -34,6 +37,8 @@ class BlueRetroBleService {
   BluetoothCharacteristic? _inCfgDataChar;
   BluetoothCharacteristic? _cfgCmdChar;
   BluetoothCharacteristic? _otaDataChar;
+  BluetoothCharacteristic? _mcCtrlChar;
+  BluetoothCharacteristic? _mcDataChar;
   bool _isConnecting = false;
 
   StreamSubscription<List<int>>? _notifySub;
@@ -72,6 +77,10 @@ class BlueRetroBleService {
       _outCfgDataChar != null &&
       _inCfgCtrlChar != null &&
       _inCfgDataChar != null;
+  bool get supportsMemoryCard =>
+      (_connectedDevice?.isConnected ?? false) &&
+      _mcCtrlChar != null &&
+      _mcDataChar != null;
 
   /// Solicita los permisos BLE necesarios según plataforma (Android 12+, Android <=11, iOS).
   Future<bool> ensurePermissions() async {
@@ -266,6 +275,8 @@ class BlueRetroBleService {
       BluetoothCharacteristic? inCfgDataChar;
       BluetoothCharacteristic? cfgCmdChar;
       BluetoothCharacteristic? otaDataChar;
+      BluetoothCharacteristic? mcCtrlChar;
+      BluetoothCharacteristic? mcDataChar;
       for (final c in brService.characteristics) {
         if (c.characteristicUuid == _portCtrlGuid) {
           portCtrlChar = c;
@@ -283,6 +294,10 @@ class BlueRetroBleService {
           cfgCmdChar = c;
         } else if (c.characteristicUuid == _otaDataGuid) {
           otaDataChar = c;
+        } else if (c.characteristicUuid == _mcCtrlGuid) {
+          mcCtrlChar = c;
+        } else if (c.characteristicUuid == _mcDataGuid) {
+          mcDataChar = c;
         }
       }
 
@@ -301,6 +316,8 @@ class BlueRetroBleService {
       _inCfgDataChar = inCfgDataChar;
       _cfgCmdChar = cfgCmdChar;
       _otaDataChar = otaDataChar;
+      _mcCtrlChar = mcCtrlChar;
+      _mcDataChar = mcDataChar;
 
       // Suscribirse a notificaciones (CCCD 0x2902) si el adaptador tiene la
       // característica modificada de control de puertos. Si es un BlueRetro stock
@@ -728,6 +745,91 @@ class BlueRetroBleService {
           } catch (_) {}
         }
         rethrow;
+      }
+    });
+  }
+
+  /// Lee los 128 KB de memoria virtual (N64 Controller Pak / PS1 Memory Card)
+  /// desde el ESP32 usando `BR_MC_CTRL` (`...9a0a`) y `BR_MC_DATA` (`...9a0b`).
+  Future<Uint8List> readMemoryCard({
+    required void Function(double progress, String status) onProgress,
+    bool Function()? isCancelled,
+  }) {
+    return _enqueue(() async {
+      final ctrlChar = _mcCtrlChar;
+      final dataChar = _mcDataChar;
+      if (ctrlChar == null || dataChar == null || !supportsMemoryCard) {
+        throw StateError('Memory Card BLE characteristics unavailable.');
+      }
+
+      const total = BlueRetroUuids.memoryCardTotalBytes;
+      final out = Uint8List(total);
+      await ctrlChar.write(<int>[0, 0, 0, 0], withoutResponse: false);
+
+      var offset = 0;
+      while (offset < total) {
+        if (isCancelled?.call() ?? false) {
+          throw StateError('Cancelled');
+        }
+        final chunk = await dataChar.read();
+        if (chunk.isEmpty) break;
+        final copyLen =
+            (offset + chunk.length > total) ? (total - offset) : chunk.length;
+        out.setRange(offset, offset + copyLen, chunk);
+        offset += copyLen;
+        onProgress(
+          offset / total,
+          '${(offset / 1024).toStringAsFixed(1)} / 128.0 KB',
+        );
+      }
+      return out;
+    });
+  }
+
+  /// Escribe 128 KB en la memoria virtual del ESP32 (N64 / PS1 Memory Card).
+  Future<void> writeMemoryCard({
+    required List<int> bytes,
+    required void Function(double progress, String status) onProgress,
+    bool Function()? isCancelled,
+  }) {
+    return _enqueue(() async {
+      final ctrlChar = _mcCtrlChar;
+      final dataChar = _mcDataChar;
+      final device = _connectedDevice;
+      if (ctrlChar == null ||
+          dataChar == null ||
+          device == null ||
+          !supportsMemoryCard) {
+        throw StateError('Memory Card BLE characteristics unavailable.');
+      }
+
+      const total = BlueRetroUuids.memoryCardTotalBytes;
+      final padded = Uint8List(total);
+      final copyLen = bytes.length > total ? total : bytes.length;
+      padded.setRange(0, copyLen, bytes);
+
+      await ctrlChar.write(<int>[0, 0, 0, 0], withoutResponse: false);
+
+      final mtu = device.mtuNow > 23 ? device.mtuNow : 23;
+      var chunkSize = (mtu - 5) & ~0x3;
+      if (chunkSize < 16) chunkSize = 16;
+      if (chunkSize > 256) chunkSize = 256;
+
+      var offset = 0;
+      while (offset < total) {
+        if (isCancelled?.call() ?? false) {
+          throw StateError('Cancelled');
+        }
+        final end = (offset + chunkSize > total) ? total : offset + chunkSize;
+        await dataChar.write(
+          padded.sublist(offset, end),
+          withoutResponse: false,
+        );
+        offset = end;
+        onProgress(
+          offset / total,
+          '${(offset / 1024).toStringAsFixed(1)} / 128.0 KB',
+        );
       }
     });
   }

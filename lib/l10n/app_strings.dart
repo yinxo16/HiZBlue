@@ -138,6 +138,82 @@ class AppStrings {
       _t('Comprobar actualizaciones de firmwares', 'Check for firmware updates');
   String get fwSyncRetry => _t('Reintentar descarga', 'Retry download');
   String get fwNotDownloadedYet => _t('Pendiente', 'Pending');
+  String get fwDownloadModeAll => _t('Todos (13 MB)', 'All (13 MB)');
+  String get fwDownloadModeSelected =>
+      _t('Solo consola elegida', 'Selected only');
+  String get fwShaVerifiedBadge =>
+      _t('SHA-256 verificado', 'SHA-256 verified');
+
+  // Game Presets (Controller Editor)
+  String get presetsSectionTitle =>
+      _t('Plantillas rápidas por juego', '1-Tap Game Presets');
+  String get presetsSectionSubtitle => _t(
+        'Aplica botones, zona muerta, Rumble Pak y gatillos de 2 etapas al instante.',
+        'Apply button layout, deadzone, Rumble Pak, and 2-stage triggers in one tap.',
+      );
+  String presetAppliedSnack(String name) => _t(
+        'Plantilla "$name" aplicada. Pulsa "Guardar en ESP32" para confirmar.',
+        'Preset "$name" applied. Tap "Save to ESP32" to persist.',
+      );
+
+  // Profiles Export / Import JSON
+  String get profilesExport => _t('Exportar JSON', 'Export JSON');
+  String get profilesImport => _t('Importar JSON', 'Import JSON');
+  String get profilesExportedSnack => _t(
+        'Perfiles copiados al portapapeles en formato JSON.',
+        'Profiles copied to clipboard as JSON.',
+      );
+  String get profilesImportTitle =>
+      _t('Importar perfiles (JSON)', 'Import Profiles (JSON)');
+  String get profilesImportHint => _t(
+        'Pega aquí el JSON exportado de HiZBlue...',
+        'Paste exported HiZBlue JSON here...',
+      );
+  String profilesImportedSnack(int count) => _t(
+        'Se importaron $count perfiles correctamente.',
+        'Successfully imported $count profiles.',
+      );
+  String get profilesImportInvalid => _t(
+        'JSON inválido. Verifica que sea un respaldo exportado desde HiZBlue.',
+        'Invalid JSON. Make sure it was exported from HiZBlue.',
+      );
+
+  // Memory Card / Memory Pak Backup & Restore
+  String get menuMemoryCard =>
+      _t('Respaldar Memory Pak / Card', 'Memory Pak / Card Backup');
+  String get mcTitle =>
+      _t('Memory Pak / Memory Card', 'Memory Pak / Memory Card');
+  String get mcBannerTitle => _t(
+        'Respaldo de partidas N64 (Controller Pak) y PS1',
+        'N64 (Controller Pak) & PS1 Save Backup',
+      );
+  String get mcBannerBody => _t(
+        'Lee o restaura la memoria virtual de 128 KB del ESP32 vía BLE (4 bancos de 32 KB en N64 o 1 Memory Card de 128 KB en PS1). Los archivos se guardan en la carpeta data de HiZBlue.',
+        'Read or restore the ESP32 128 KB virtual memory over BLE (4×32 KB N64 banks or 1×128 KB PS1 Memory Card). Backups are stored in HiZBlue\'s local data folder.',
+      );
+  String get mcBackupNow => _t('Respaldar desde ESP32', 'Backup from ESP32');
+  String get mcRestore => _t('Restaurar', 'Restore');
+  String get mcDelete => _t('Eliminar', 'Delete');
+  String get mcNoBackups => _t(
+        'Aún no tienes respaldos guardados en este teléfono.',
+        'No backups saved on this phone yet.',
+      );
+  String mcBackupSuccess(String fileName) =>
+      _t('¡Respaldo guardado: $fileName!', 'Backup saved: $fileName!');
+  String get mcRestoreConfirmTitle =>
+      _t('Restaurar respaldo en ESP32', 'Restore Backup to ESP32');
+  String mcRestoreConfirmBody(String fileName) => _t(
+        'Esto sobrescribirá toda la memoria virtual actual (128 KB) del ESP32 con "$fileName". ¿Deseas continuar?',
+        'This will overwrite the entire current 128 KB virtual memory on the ESP32 with "$fileName". Continue?',
+      );
+  String get mcRestoreSuccess => _t(
+        '¡Memoria restaurada en el ESP32 correctamente!',
+        'Memory successfully restored to ESP32!',
+      );
+  String get mcNotSupported => _t(
+        'Conecta un adaptador BlueRetro por BLE para respaldar o restaurar partidas.',
+        'Connect a BlueRetro adapter over BLE to backup or restore saves.',
+      );
 
   String get sectionPortControl =>
       _t('CONTROL DE PUERTOS (P1–P4)', 'PORT CONTROL (P1–P4)');

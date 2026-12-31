@@ -8,6 +8,18 @@ Aplicación en **Flutter (Android)** para controlar, editar y flashear adaptador
 
 ---
 
+## Capturas de Pantalla
+
+| Control de Puertos (P1–P4) | Flashear ESP32 (USB OTG) | Flashear ESP32 (BLE OTA) |
+| :---: | :---: | :---: |
+| ![Control de Puertos](docs/screenshots/home_ports.jpg) | ![Flashear USB OTG](docs/screenshots/flash_usb.jpg) | ![Flashear BLE OTA](docs/screenshots/flash_ble_ota.jpg) |
+
+| Perfiles Favoritos | Editor de Controles | Información del Adaptador |
+| :---: | :---: | :---: |
+| ![Perfiles Favoritos](docs/screenshots/profiles.jpg) | ![Editor de Controles](docs/screenshots/controller_editor.jpg) | ![Información del Adaptador](docs/screenshots/adapter_info.jpg) |
+
+---
+
 ## Consolas Compatibles
 
 Esta app está diseñada para adaptadores **BlueRetro HW1 (ESP32 estándar de 4 MB)**. Al iniciar, **HiZBlue** descarga automáticamente los **22 firmwares HW1 precompilados** en la carpeta `data` de la app (solo si no los tiene descargados, y los reemplaza automáticamente si hay una nueva versión en `firmwares/hw1/manifest.json`):

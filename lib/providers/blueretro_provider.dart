@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -84,6 +85,7 @@ class BlueRetroProvider extends ChangeNotifier {
   bool get supportsBleOta => isConnected && _ble.supportsBleOta;
   bool get supportsControllerEditor =>
       isConnected && _ble.supportsControllerEditor;
+  bool get supportsMemoryCard => isConnected && _ble.supportsMemoryCard;
 
   String? get connectedDeviceName => _connectedDeviceName;
   String? get connectedDeviceId => _connectedDeviceId;
@@ -409,6 +411,55 @@ class BlueRetroProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Exporta todos los perfiles guardados como texto JSON legible.
+  String exportProfilesJson() {
+    final payload = {
+      'app': 'HiZBlue',
+      'schema': 1,
+      'profiles': _savedProfiles.map((p) => p.toJson()).toList(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  /// Importa perfiles desde JSON (exportado por HiZBlue) y los agrega a la lista.
+  /// Devuelve la cantidad de perfiles importados o lanza [FormatException].
+  Future<int> importProfilesJson(String rawJson) async {
+    final decoded = jsonDecode(rawJson);
+    List<dynamic> list;
+    if (decoded is Map<String, dynamic> && decoded['profiles'] is List) {
+      list = decoded['profiles'] as List<dynamic>;
+    } else if (decoded is List) {
+      list = decoded;
+    } else {
+      throw const FormatException('Invalid profile JSON format');
+    }
+
+    final imported = <SavedPortProfile>[];
+    final existingIds = _savedProfiles.map((p) => p.id).toSet();
+    var idx = 0;
+    for (final item in list) {
+      if (item is Map<String, dynamic>) {
+        final parsed = SavedPortProfile.fromJson(item);
+        final safeId = (parsed.id.isEmpty || existingIds.contains(parsed.id))
+            ? 'imp_${DateTime.now().millisecondsSinceEpoch}_${idx++}'
+            : parsed.id;
+        existingIds.add(safeId);
+        imported.add(
+          SavedPortProfile(id: safeId, name: parsed.name, ports: parsed.ports),
+        );
+      }
+    }
+
+    if (imported.isEmpty) {
+      throw const FormatException('No profiles found in JSON');
+    }
+
+    _savedProfiles = [..._savedProfiles, ...imported];
+    await _storage.saveProfiles(_savedProfiles);
+    notifyListeners();
+    return imported.length;
+  }
+
   /// Reinicia el adaptador BlueRetro vía `CFG_CMD_SYS_RESET (0x38)`.
   Future<void> resetAdapter() async {
     if (!isConnected) return;
@@ -553,6 +604,28 @@ class BlueRetroProvider extends ChangeNotifier {
         }
       });
     }
+  }
+
+  Future<Uint8List> readMemoryCard({
+    required void Function(double progress, String status) onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    return _ble.readMemoryCard(
+      onProgress: onProgress,
+      isCancelled: isCancelled,
+    );
+  }
+
+  Future<void> writeMemoryCard({
+    required List<int> bytes,
+    required void Function(double progress, String status) onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    await _ble.writeMemoryCard(
+      bytes: bytes,
+      onProgress: onProgress,
+      isCancelled: isCancelled,
+    );
   }
 
   @override

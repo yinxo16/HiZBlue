@@ -561,13 +561,39 @@ class _FlashEsp32ScreenState extends State<FlashEsp32Screen>
               LinearProgressIndicator(value: fwService.progress, minHeight: 4),
             ] else if (fwService.isReady) ...[
               Text(
-                s.fwSyncReady(fwService.totalCount, fwService.localVersion),
+                '${s.fwSyncReady(fwService.totalCount, fwService.localVersion)} · ${s.fwShaVerifiedBadge}',
                 style: TextStyle(
                   fontSize: 11.5,
                   color: Colors.greenAccent.withValues(alpha: 0.85),
                 ),
               ),
             ],
+            const SizedBox(height: 10),
+            SegmentedButton<FirmwareDownloadMode>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment<FirmwareDownloadMode>(
+                  value: FirmwareDownloadMode.all,
+                  label: Text(
+                    s.fwDownloadModeAll,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  icon: const Icon(Icons.download_for_offline_rounded, size: 15),
+                ),
+                ButtonSegment<FirmwareDownloadMode>(
+                  value: FirmwareDownloadMode.selectedOnly,
+                  label: Text(
+                    s.fwDownloadModeSelected,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  icon: const Icon(Icons.data_saver_on_rounded, size: 15),
+                ),
+              ],
+              selected: {fwService.downloadMode},
+              onSelectionChanged: (disabled || fwService.isSyncing)
+                  ? null
+                  : (sel) => fwService.setDownloadMode(sel.first),
+            ),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,

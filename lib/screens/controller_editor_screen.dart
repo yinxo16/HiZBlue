@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/blueretro_config.dart';
+import '../models/game_presets.dart';
 import '../providers/blueretro_provider.dart';
 import 'scanner_sheet.dart';
 
@@ -615,6 +616,81 @@ class _ControllerEditorScreenState extends State<ControllerEditorScreen>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
       children: [
+        // Plantillas rápidas de 1 toque por juego
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.auto_fix_high_rounded, color: Colors.amber),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.presetsSectionTitle,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  s.presetsSectionSubtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.white.withValues(alpha: 0.65),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: GameControllerPreset.presets.map((preset) {
+                    return ActionChip(
+                      avatar: const Icon(
+                        Icons.videogame_asset_rounded,
+                        size: 16,
+                        color: Color(0xFF82B1FF),
+                      ),
+                      label: Text(
+                        preset.name(s.isEnglish),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      tooltip: preset.subtitle(s.isEnglish),
+                      onPressed: () {
+                        final res = preset.applyTo(
+                          portIndex: _portIndex,
+                          currentOutput: _outputCfg,
+                          currentInput: _inputCfg,
+                        );
+                        setState(() {
+                          _consoleType = preset.consoleType;
+                          _outputCfg = res.output;
+                          _inputCfg = res.input;
+                          _dirty = true;
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              s.presetAppliedSnack(preset.name(s.isEnglish)),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
         // Funciones especiales (Rumble Pak / Controller Pak / Modo)
         Card(
           child: Padding(

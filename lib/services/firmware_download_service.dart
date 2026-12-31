@@ -1,10 +1,22 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'esp32_usb_flasher.dart';
+import 'sha256_digest.dart';
+
+/// Estrategia de descarga de firmwares HW1 en la carpeta `data`.
+enum FirmwareDownloadMode {
+  /// Descarga los 22 firmwares + 3 archivos base (~13 MB) al iniciar la app.
+  all,
+
+  /// Descarga solo los 3 archivos base + el firmware de la consola elegida (~640 KB).
+  selectedOnly,
+}
 
 /// Metadatos de un archivo de firmware dentro de `manifest.json`.
 class FirmwareFileMeta {
@@ -75,23 +87,21 @@ class FirmwareManifest {
   }
 }
 
-/// Servicio encargado de descargar y mantener actualizados los 22 firmwares HW1
-/// (+ bootloader, tabla de particiones y OTA data) dentro de la carpeta `data`
-/// de la app (`/data/user/0/<package>/files/firmwares/hw1/`).
-///
-/// - Al iniciar la app: comprueba `manifest.json` en GitHub.
-/// - Si ya están descargados y coinciden con la última versión: no descarga nada.
-/// - Si hay una nueva versión de firmware: borra los archivos anteriores y
-///   descarga los nuevos automáticamente.
+/// Servicio encargado de descargar, validar (SHA-256) y mantener actualizados
+/// los 22 firmwares HW1 (+ bootloader, tabla de particiones y OTA data) dentro
+/// de la carpeta `data` de la app (`/data/user/0/<package>/files/firmwares/hw1/`).
 class FirmwareDownloadService extends ChangeNotifier {
   FirmwareDownloadService({
     this.repoOwner = 'yinxo16',
     this.repoName = 'HiZBlue',
     this.branch = 'main',
     Future<Directory> Function()? directoryResolver,
-  }) : _directoryResolver = directoryResolver;
+  }) : _directoryResolver = directoryResolver {
+    _loadModePreference();
+  }
 
   static const MethodChannel _storageChannel = MethodChannel('hizblue/storage');
+  static const String _modePrefKey = 'hizblue_fw_download_mode_v1';
 
   final String repoOwner;
   final String repoName;
@@ -99,6 +109,8 @@ class FirmwareDownloadService extends ChangeNotifier {
   final Future<Directory> Function()? _directoryResolver;
 
   Directory? _firmwareDir;
+  FirmwareManifest? _cachedManifest;
+  FirmwareDownloadMode _downloadMode = FirmwareDownloadMode.all;
   bool _isSyncing = false;
   bool _isUpdatingFirmwares = false;
   int _downloadedCount = 0;
@@ -108,6 +120,7 @@ class FirmwareDownloadService extends ChangeNotifier {
   String? _errorMessage;
   bool _hasCompletedInitialCheck = false;
 
+  FirmwareDownloadMode get downloadMode => _downloadMode;
   bool get isSyncing => _isSyncing;
   bool get isUpdatingFirmwares => _isUpdatingFirmwares;
   int get downloadedCount => _downloadedCount;
@@ -128,6 +141,30 @@ class FirmwareDownloadService extends ChangeNotifier {
         'raw.githubusercontent.com',
         '/$repoOwner/$repoName/$branch/firmwares/hw1/$fileName',
       );
+
+  Future<void> _loadModePreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_modePrefKey);
+      if (raw == FirmwareDownloadMode.selectedOnly.name) {
+        _downloadMode = FirmwareDownloadMode.selectedOnly;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setDownloadMode(FirmwareDownloadMode mode) async {
+    if (_downloadMode == mode) return;
+    _downloadMode = mode;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_modePrefKey, mode.name);
+    } catch (_) {}
+    if (mode == FirmwareDownloadMode.all) {
+      await syncFirmwares(force: true);
+    }
+  }
 
   /// Devuelve el directorio persistente `data` de la app para guardar firmwares.
   Future<Directory> getFirmwareDirectory() async {
@@ -162,12 +199,19 @@ class FirmwareDownloadService extends ChangeNotifier {
 
   /// Sincroniza los firmwares al iniciar la app (o cuando el usuario lo solicita).
   ///
-  /// - Si los archivos ya están descargados y actualizados, no descarga nada.
+  /// - Valida cada binario con SHA-256 contra `manifest.json`.
   /// - Si hay una nueva versión en GitHub, borra los firmwares viejos y baja
   ///   los nuevos.
-  Future<void> syncFirmwares({bool force = false}) async {
+  /// - En modo `selectedOnly`, solo actualiza el manifiesto y los archivos
+  ///   base/consola que se soliciten.
+  Future<void> syncFirmwares({
+    bool force = false,
+    BlueRetroFirmwareTarget? onlyTarget,
+  }) async {
     if (_isSyncing) return;
-    if (_hasCompletedInitialCheck && !force && isReady) return;
+    if (_hasCompletedInitialCheck && !force && onlyTarget == null && isReady) {
+      return;
+    }
 
     _isSyncing = true;
     _isUpdatingFirmwares = false;
@@ -178,15 +222,16 @@ class FirmwareDownloadService extends ChangeNotifier {
       ..connectionTimeout = const Duration(seconds: 12);
 
     try {
+      await _loadModePreference();
       final dir = await getFirmwareDirectory();
       final localManifest = await _readLocalManifest(dir);
+      _cachedManifest = localManifest;
       _localVersion = localManifest?.version;
 
       FirmwareManifest? remoteManifest;
       try {
         remoteManifest = await _fetchRemoteManifest(client);
       } catch (e) {
-        // Sin internet: verificar si ya contamos con los binarios locales.
         final cached = await _countLocalBinaries(dir, localManifest);
         _downloadedCount = cached;
         _totalCount = BlueRetroFirmwareBundle.allFileNames.length;
@@ -196,16 +241,13 @@ class FirmwareDownloadService extends ChangeNotifier {
         return;
       }
 
-      final expectedFiles = remoteManifest.files.isNotEmpty
+      final allExpected = remoteManifest.files.isNotEmpty
           ? remoteManifest.files
           : <String, FirmwareFileMeta>{
               for (final name in BlueRetroFirmwareBundle.allFileNames)
                 name: const FirmwareFileMeta(size: 0, sha256: ''),
             };
 
-      _totalCount = expectedFiles.length;
-
-      // ¿Hay una actualización de firmwares en GitHub?
       final hasUpdate = localManifest != null &&
           localManifest.needsFullRefreshFrom(remoteManifest);
 
@@ -216,22 +258,42 @@ class FirmwareDownloadService extends ChangeNotifier {
         await _wipeLocalFirmwares(dir);
       }
 
-      // Determinar qué archivos faltan (o tienen tamaño distinto al esperado).
+      _cachedManifest = remoteManifest;
+
+      // Elegir qué archivos descargar según modo o target explícito.
+      final Map<String, FirmwareFileMeta> scopeFiles;
+      if (onlyTarget != null) {
+        final names = BlueRetroFirmwareBundle.fullFlashSegmentsFor(onlyTarget)
+            .map((s) => s.fileName)
+            .toSet();
+        scopeFiles = {
+          for (final n in names)
+            n: allExpected[n] ?? const FirmwareFileMeta(size: 0, sha256: ''),
+        };
+      } else if (_downloadMode == FirmwareDownloadMode.selectedOnly) {
+        // Solo guardar manifest.json y los 3 archivos base; cada consola se baja al elegirla.
+        final commonNames = BlueRetroFirmwareBundle.commonSegments
+            .map((s) => s.fileName)
+            .toSet();
+        scopeFiles = {
+          for (final n in commonNames)
+            n: allExpected[n] ?? const FirmwareFileMeta(size: 0, sha256: ''),
+        };
+      } else {
+        scopeFiles = allExpected;
+      }
+
+      _totalCount = scopeFiles.length;
+
       final missing = <String>[];
       var alreadyPresent = 0;
-      for (final entry in expectedFiles.entries) {
+      for (final entry in scopeFiles.entries) {
         final file = File('${dir.path}/${entry.key}');
-        final exists = await file.exists();
-        final expectedSize = entry.value.size;
-        if (exists) {
-          final actualSize = await file.length();
-          if (actualSize > 0 &&
-              (expectedSize == 0 || actualSize == expectedSize)) {
-            alreadyPresent++;
-            continue;
-          }
+        if (await _isFileValid(file, entry.value)) {
+          alreadyPresent++;
+        } else {
+          missing.add(entry.key);
         }
-        missing.add(entry.key);
       }
 
       _downloadedCount = alreadyPresent;
@@ -244,11 +306,15 @@ class FirmwareDownloadService extends ChangeNotifier {
         return;
       }
 
-      // Descargar únicamente los firmwares faltantes (o todos si hubo actualización).
       for (final fileName in missing) {
         _currentFileName = fileName;
         notifyListeners();
-        await _downloadSingleFile(client, dir, fileName);
+        await _downloadSingleFile(
+          client,
+          dir,
+          fileName,
+          expectedMeta: scopeFiles[fileName],
+        );
         _downloadedCount++;
         notifyListeners();
       }
@@ -268,19 +334,27 @@ class FirmwareDownloadService extends ChangeNotifier {
     }
   }
 
-  /// Carga un binario desde la carpeta `data` local; si todavía no fue
-  /// descargado, lo descarga al momento y lo guarda en `data`.
+  /// Carga un binario desde la carpeta `data` local verificando su SHA-256;
+  /// si falta o está corrupto, lo descarga automáticamente y lo verifica.
   Future<Uint8List> loadFirmwareBytes(String fileName) async {
     final dir = await getFirmwareDirectory();
+    _cachedManifest ??= await _readLocalManifest(dir);
+    final expectedMeta = _cachedManifest?.files[fileName];
     final file = File('${dir.path}/$fileName');
-    if (await file.exists() && await file.length() > 0) {
-      return file.readAsBytes();
+
+    if (await _isFileValid(file, expectedMeta)) {
+      return await file.readAsBytes();
     }
 
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 12);
     try {
-      await _downloadSingleFile(client, dir, fileName);
+      await _downloadSingleFile(
+        client,
+        dir,
+        fileName,
+        expectedMeta: expectedMeta,
+      );
       return await file.readAsBytes();
     } finally {
       client.close(force: true);
@@ -296,6 +370,21 @@ class FirmwareDownloadService extends ChangeNotifier {
       return len > 0 ? len : null;
     }
     return null;
+  }
+
+  Future<bool> _isFileValid(File file, FirmwareFileMeta? meta) async {
+    if (!await file.exists()) return false;
+    final len = await file.length();
+    if (len <= 0) return false;
+    if (meta != null && meta.size > 0 && len != meta.size) {
+      return false;
+    }
+    if (meta != null && meta.sha256.isNotEmpty) {
+      final bytes = await file.readAsBytes();
+      final actualHash = Sha256Digest.hex(bytes);
+      return actualHash == meta.sha256.toLowerCase();
+    }
+    return true;
   }
 
   Future<FirmwareManifest?> _readLocalManifest(Directory dir) async {
@@ -369,8 +458,9 @@ class FirmwareDownloadService extends ChangeNotifier {
   Future<void> _downloadSingleFile(
     HttpClient client,
     Directory dir,
-    String fileName,
-  ) async {
+    String fileName, {
+    FirmwareFileMeta? expectedMeta,
+  }) async {
     final uri = fileUri(fileName);
     final req = await client.getUrl(uri);
     req.headers.set(HttpHeaders.userAgentHeader, 'HiZBlue-App');
@@ -382,25 +472,35 @@ class FirmwareDownloadService extends ChangeNotifier {
       );
     }
 
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in res) {
+      builder.add(chunk);
+    }
+    final bytes = builder.takeBytes();
+
+    if (expectedMeta != null &&
+        expectedMeta.size > 0 &&
+        bytes.length != expectedMeta.size) {
+      throw FormatException(
+        'Tamaño inválido para $fileName (${bytes.length} != ${expectedMeta.size})',
+      );
+    }
+
+    if (expectedMeta != null && expectedMeta.sha256.isNotEmpty) {
+      final actualHash = Sha256Digest.hex(bytes);
+      if (actualHash != expectedMeta.sha256.toLowerCase()) {
+        throw FormatException(
+          'SHA-256 inválido para $fileName (descarga corrupta; intenta de nuevo)',
+        );
+      }
+    }
+
     final tmpFile = File('${dir.path}/$fileName.part');
     final finalFile = File('${dir.path}/$fileName');
-    final sink = tmpFile.openWrite();
-    try {
-      await for (final chunk in res) {
-        sink.add(chunk);
-      }
-      await sink.flush();
-      await sink.close();
-      if (await finalFile.exists()) {
-        await finalFile.delete();
-      }
-      await tmpFile.rename(finalFile.path);
-    } catch (_) {
-      await sink.close();
-      if (await tmpFile.exists()) {
-        await tmpFile.delete();
-      }
-      rethrow;
+    await tmpFile.writeAsBytes(bytes, flush: true);
+    if (await finalFile.exists()) {
+      await finalFile.delete();
     }
+    await tmpFile.rename(finalFile.path);
   }
 }

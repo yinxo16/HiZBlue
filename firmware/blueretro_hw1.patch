@@ -395,10 +395,10 @@ index f1d0765..2b38a2a 100644
              le_conn_update.max_ce_len = 0;
  
 diff --git a/main/linker.lf b/main/linker.lf
-index cb4c37a..1f22568 100644
+index cb4c37a..a02bdde 100644
 --- a/main/linker.lf
 +++ b/main/linker.lf
-@@ -2,22 +2,27 @@
+@@ -2,24 +2,31 @@
  archive: libmain.a
  entries:
      main (noflash)
@@ -418,6 +418,7 @@ index cb4c37a..1f22568 100644
      jvs_uart (noflash)
      maple (noflash)
      npiso_io (noflash)
++    npiso_io:npiso_port_set_state (default)
      nsi (noflash)
 +    nsi:n64_port_set_hiz (default)
 +    nsi:gc_port_set_hiz (default)
@@ -426,7 +427,10 @@ index cb4c37a..1f22568 100644
 +    ps_spi:ps_port_set_hiz (default)
      real_spi (noflash)
      snes_spi (noflash)
++    snes_spi:snes_spi_port_set_state (default)
      sega_io (noflash)
+     pce_io (noflash)
+     jag_io (noflash)
 diff --git a/main/main.c b/main/main.c
 index 041d4f8..c70ba81 100644
 --- a/main/main.c
@@ -533,6 +537,49 @@ index e6b30a3..646acf9 100644
      printf("BlueRetro factory reset\n");
      bt_host_disconnect_all();
      vTaskDelay(1000 / portTICK_PERIOD_MS);
+diff --git a/main/wired/npiso_io.c b/main/wired/npiso_io.c
+index 7a6cf8a..6a92781 100644
+--- a/main/wired/npiso_io.c
++++ b/main/wired/npiso_io.c
+@@ -731,3 +731,23 @@ void npiso_init(uint32_t package)
+         intexc_alloc_iram(ETS_GPIO_INTR_SOURCE, 19, npiso_isr);
+     }
+ }
++
++void npiso_port_set_state(uint8_t port, bool enable) {
++    if (port >= 2) {
++        return;
++    }
++
++    uint8_t d0_pin = (port == 0) ? P1_D0_PIN : P2_D0_PIN;
++    uint8_t d1_pin = (port == 0) ? P1_D1_PIN : P2_D1_PIN;
++
++    if (enable) {
++        gpio_set_level_iram(d0_pin, 1);
++        gpio_set_direction_iram(d0_pin, GPIO_MODE_OUTPUT);
++        gpio_set_level_iram(d1_pin, 1);
++        gpio_set_direction_iram(d1_pin, GPIO_MODE_OUTPUT);
++    }
++    else {
++        gpio_set_hiz_iram(d0_pin);
++        gpio_set_hiz_iram(d1_pin);
++    }
++}
+diff --git a/main/wired/npiso_io.h b/main/wired/npiso_io.h
+index 2e46d5d..2b1e0b7 100644
+--- a/main/wired/npiso_io.h
++++ b/main/wired/npiso_io.h
+@@ -6,6 +6,10 @@
+ #ifndef _NPISO_H_
+ #define _NPISO_H_
+ 
++#include <stdbool.h>
++#include <stdint.h>
++
+ void npiso_init(uint32_t package);
++void npiso_port_set_state(uint8_t port, bool enable);
+ 
+ #endif /* _NPISO_H_ */
 diff --git a/main/wired/nsi.c b/main/wired/nsi.c
 index 43d3ef7..3e55be2 100644
 --- a/main/wired/nsi.c
@@ -868,8 +915,52 @@ index f913411..516342f 100644
 +void ps_spi_port_set_state(uint8_t port, bool enable);
  
  #endif /* _PS_SPI_H_ */
+diff --git a/main/wired/snes_spi.c b/main/wired/snes_spi.c
+index 5123159..b838fb7 100644
+--- a/main/wired/snes_spi.c
++++ b/main/wired/snes_spi.c
+@@ -335,3 +335,24 @@ void snes_spi_init(uint32_t package) {
+ 
+     intexc_alloc_iram(ETS_GPIO_INTR_SOURCE, GPIO_INTR_NUM, latch_isr);
+ }
++
++void snes_spi_port_set_state(uint8_t port, bool enable) {
++    if (port >= SNES_PORT_MAX) {
++        return;
++    }
++
++    struct snes_ctrl_port *p = &snes_ctrl_ports[port];
++    if (enable) {
++        gpio_set_level_iram(p->cipo_pin, 1);
++        gpio_set_direction_iram(p->cipo_pin, GPIO_MODE_OUTPUT);
++        gpio_matrix_out(p->cipo_pin, p->cipo_sig, false, false);
++        PIN_FUNC_SELECT(GPIO_PIN_MUX_REG_IRAM[p->cipo_pin], PIN_FUNC_GPIO);
++        p->spi_hw->slave.trans_done = 0;
++        p->spi_hw->slave.trans_inten = p->cfg.inten;
++    }
++    else {
++        p->spi_hw->slave.trans_inten = 0;
++        p->spi_hw->slave.trans_done = 0;
++        gpio_set_hiz_iram(p->cipo_pin);
++    }
++}
+diff --git a/main/wired/snes_spi.h b/main/wired/snes_spi.h
+index 8f73f94..9bd67cf 100644
+--- a/main/wired/snes_spi.h
++++ b/main/wired/snes_spi.h
+@@ -6,6 +6,10 @@
+ #ifndef _SNES_SPI_H_
+ #define _SNES_SPI_H_
+ 
++#include <stdbool.h>
++#include <stdint.h>
++
+ void snes_spi_init(uint32_t package);
++void snes_spi_port_set_state(uint8_t port, bool enable);
+ 
+ #endif /* _SNES_SPI_H_ */
 diff --git a/main/wired/wired_bare.c b/main/wired/wired_bare.c
-index 4b3183d..199f67b 100644
+index 4b3183d..ad279e2 100644
 --- a/main/wired/wired_bare.c
 +++ b/main/wired/wired_bare.c
 @@ -19,6 +19,7 @@
@@ -880,7 +971,7 @@ index 4b3183d..199f67b 100644
  #include "wired_bare.h"
  
  #define SPI_LL_RST_MASK (SPI_OUT_RST | SPI_IN_RST | SPI_AHBM_RST | SPI_AHBM_FIFO_RST)
-@@ -120,6 +121,24 @@ void wired_bare_port_cfg(uint16_t mask) {
+@@ -120,6 +121,31 @@ void wired_bare_port_cfg(uint16_t mask) {
      }
  }
  
@@ -893,6 +984,13 @@ index 4b3183d..199f67b 100644
 +        case PSX:
 +        case PS2:
 +            ps_spi_port_set_state(port, enable);
++            break;
++        case SNES:
++            snes_spi_port_set_state(port, enable);
++            break;
++        case NES:
++        case VBOY:
++            npiso_port_set_state(port, enable);
 +            break;
 +        default:
 +            if (wired_port_cfg[wired_adapter.system_id]) {

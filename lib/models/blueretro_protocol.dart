@@ -41,6 +41,11 @@ class BlueRetroUuids {
   /// Característica existente BR_OTA_FW_DATA para subir firmware vía BLE OTA.
   static const String otaDataCharUuid = '56830f56-5180-fab0-314b-2fa176799a08';
 
+  /// Características existentes de Memory Card / Controller Pak (128 KB).
+  static const String mcCtrlCharUuid = '56830f56-5180-fab0-314b-2fa176799a0a';
+  static const String mcDataCharUuid = '56830f56-5180-fab0-314b-2fa176799a0b';
+  static const int memoryCardTotalBytes = 128 * 1024;
+
   /// Comandos de BR_CFG_CMD (main/bluetooth/att_cfg.c).
   static const int cfgCmdGetFwVer = 0x02;
   static const int cfgCmdGetFwName = 0x07;

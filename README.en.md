@@ -8,6 +8,18 @@ A **Flutter (Android)** app to control, edit, and flash **BlueRetro HW1 (ESP32)*
 
 ---
 
+## Screenshots
+
+| Port Control (P1–P4) | Flash ESP32 (USB OTG) | Flash ESP32 (BLE OTA) |
+| :---: | :---: | :---: |
+| ![Port Control](docs/screenshots/home_ports.jpg) | ![Flash USB OTG](docs/screenshots/flash_usb.jpg) | ![Flash BLE OTA](docs/screenshots/flash_ble_ota.jpg) |
+
+| Saved Profiles | Controller Editor | Adapter Information |
+| :---: | :---: | :---: |
+| ![Saved Profiles](docs/screenshots/profiles.jpg) | ![Controller Editor](docs/screenshots/controller_editor.jpg) | ![Adapter Information](docs/screenshots/adapter_info.jpg) |
+
+---
+
 ## Compatible Consoles
 
 This app is designed for **BlueRetro HW1 (standard 4 MB ESP32)** adapters. On startup, **HiZBlue** automatically downloads all **22 precompiled HW1 firmwares** into the app's local `data` folder (only if not already downloaded, and automatically wipes & re-downloads when a firmware update is published in `firmwares/hw1/manifest.json`):

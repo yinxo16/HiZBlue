@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
@@ -35,6 +36,63 @@ class _ProfilesSheetState extends State<ProfilesSheet> {
     }
   }
 
+  Future<void> _exportProfiles(BlueRetroProvider provider) async {
+    final s = AppStrings.of(context);
+    final json = provider.exportProfilesJson();
+    await Clipboard.setData(ClipboardData(text: json));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.profilesExportedSnack)),
+      );
+    }
+  }
+
+  Future<void> _showImportDialog(BlueRetroProvider provider) async {
+    final s = AppStrings.of(context);
+    final controller = TextEditingController();
+    final raw = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.profilesImportTitle),
+        content: TextField(
+          controller: controller,
+          maxLines: 6,
+          decoration: InputDecoration(
+            hintText: s.profilesImportHint,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: Text(s.profilesImport),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (raw == null || raw.isEmpty || !mounted) return;
+
+    try {
+      final count = await provider.importProfilesJson(raw);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.profilesImportedSnack(count))),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.profilesImportInvalid)),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
@@ -67,12 +125,28 @@ class _ProfilesSheetState extends State<ProfilesSheet> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  Text(
-                    s.profilesTitle,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          s.profilesTitle,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: s.profilesExport,
+                        icon: const Icon(Icons.upload_rounded, size: 20),
+                        onPressed: () => _exportProfiles(provider),
+                      ),
+                      IconButton(
+                        tooltip: s.profilesImport,
+                        icon: const Icon(Icons.download_rounded, size: 20),
+                        onPressed: () => _showImportDialog(provider),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
