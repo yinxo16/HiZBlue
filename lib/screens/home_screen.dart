@@ -12,6 +12,7 @@ import '../widgets/connection_banner.dart';
 import '../widgets/port_card.dart';
 import '../widgets/profiles_sheet.dart';
 import '../widgets/update_dialog.dart';
+import 'cheats_screen.dart';
 import 'controller_editor_screen.dart';
 import 'flash_esp32_screen.dart';
 import 'memory_card_screen.dart';
@@ -120,6 +121,14 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const MemoryCardScreen(),
+      ),
+    );
+  }
+
+  void _openCheatsScreen(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const CheatsScreen(),
       ),
     );
   }
@@ -307,6 +316,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     _openProfiles(context);
                   } else if (value == 'mc') {
                     _openMemoryCardScreen(context);
+                  } else if (value == 'cheats') {
+                    _openCheatsScreen(context);
                   } else if (value == 'sync') {
                     provider.refreshAllPorts();
                   } else if (value == 'language') {
@@ -358,6 +369,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       dense: true,
                       leading: const Icon(Icons.sd_storage_rounded),
                       title: Text(s.menuMemoryCard),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'cheats',
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.auto_awesome_rounded),
+                      title: Text(s.menuCheats),
                     ),
                   ),
                   PopupMenuItem(

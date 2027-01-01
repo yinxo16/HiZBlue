@@ -215,6 +215,74 @@ class AppStrings {
         'Connect a BlueRetro adapter over BLE to backup or restore saves.',
       );
 
+  // Cheats, Macros & Save Injection Screen
+  String get menuCheats => _t('Trucos y Macros', 'Cheats & Macros');
+  String get cheatsTitle => _t('Trucos y Macros', 'Cheats & Macros');
+  String get cheatsDisclaimerTitle =>
+      _t('Limitación técnica de los trucos (Hardware)', 'Hardware Cheat Limitation');
+  String get cheatsDisclaimerBody => _t(
+        'BlueRetro/ESP32 se conecta únicamente al puerto de mandos de la consola, no a la memoria RAM ni al cartucho/disco. '
+        'Por eso NO es posible aplicar trucos de RAM tipo GameShark/Action Replay (vidas infinitas o atravesar paredes en vivo). '
+        'Aquí sí puedes usar trucos por códigos de botones, Turbo/Combos y respaldar/inyectar partidas al 100% en N64/PS1.',
+        'BlueRetro/ESP32 only connects to the console controller port — not console RAM or the cartridge/disc bus. '
+        'Because of this, live RAM cheats like GameShark/Action Replay (infinite lives, walk through walls) are physically impossible. '
+        'Here you can use button-code cheats, Turbo/Combos, and 100% save injection for N64/PS1 Memory Cards.',
+      );
+  String get cheatsTabCodes => _t('Códigos', 'Button Codes');
+  String get cheatsTabCombos => _t('Turbo / Combos', 'Turbo / Combos');
+  String get cheatsTabSaves => _t('Partidas 100%', '100% Saves');
+  String get cheatsSearchHint =>
+      _t('Buscar juego o consola...', 'Search game or console...');
+  String get cheatsAddCustom =>
+      _t('Nuevo código propio', 'New custom code');
+  String get cheatsPlayGuide => _t('Reproducir guía', 'Play sequence');
+  String get cheatsStopGuide => _t('Detener', 'Stop');
+  String cheatsStepProgress(int current, int total, String btn) => _t(
+        'Paso $current/$total → Presiona: $btn',
+        'Step $current/$total → Press: $btn',
+      );
+  String get cheatsCustomDialogTitle =>
+      _t('Agregar código de botones', 'Add Custom Button Code');
+  String get cheatsCustomGameHint => _t('Juego (ej. Contra)', 'Game (e.g. Contra)');
+  String get cheatsCustomNameHint =>
+      _t('Nombre del truco (ej. 30 vidas)', 'Cheat name (e.g. 30 Lives)');
+  String get cheatsCustomStepsHint => _t(
+        'Botones separados por coma (ej. ↑, ↑, ↓, ↓, B, A)',
+        'Comma-separated buttons (e.g. ↑, ↑, ↓, ↓, B, A)',
+      );
+  String get cheatsCombosTitle => _t(
+        'Turbo y Auto-Fire rápido (en vivo al ESP32)',
+        'Quick Turbo & Auto-Fire (live to ESP32)',
+      );
+  String get cheatsCombosBody => _t(
+        'Aplica disparo automático (Turbo) o mashing rápido directamente en la configuración del Puerto 1 del ESP32 vía BLE.',
+        'Apply auto-fire (Turbo) or rapid mashing directly to Port 1 on your ESP32 over BLE.',
+      );
+  String get cheatsClearAllTurbo =>
+      _t('Desactivar todo el Turbo en P1', 'Disable all Turbo on P1');
+  String cheatsTurboAppliedSnack(String name) => _t(
+        '¡"$name" aplicado y guardado en Puerto 1 del ESP32!',
+        '"$name" applied and saved to Port 1 on ESP32!',
+      );
+  String get cheatsTurboClearedSnack => _t(
+        'Turbo desactivado en todos los botones de Puerto 1.',
+        'Turbo disabled on all Port 1 buttons.',
+      );
+  String get cheatsSavesIntro => _t(
+        'Inyecta partidas al 100% o modificadas (128 KB .bin/.mpk/.mcr) en tu N64 Controller Pak o PS1 Memory Card virtual del ESP32.',
+        'Inject 100% completed or modified saves (128 KB .bin/.mpk/.mcr) into your ESP32 virtual N64 Controller Pak or PS1 Memory Card.',
+      );
+  String get cheatsImportSaveFile =>
+      _t('Importar archivo desde Descargas', 'Import file from Downloads');
+  String get cheatsNoDownloadsFound => _t(
+        'No se encontraron archivos .bin, .mpk o .mcr en la carpeta Descargas (/sdcard/Download).',
+        'No .bin, .mpk, or .mcr files found in Downloads (/sdcard/Download).',
+      );
+  String cheatsImportedSaveSnack(String name) => _t(
+        'Partida "$name" importada. Ya puedes restaurarla al ESP32.',
+        'Save "$name" imported. You can now restore it to the ESP32.',
+      );
+
   String get sectionPortControl =>
       _t('CONTROL DE PUERTOS (P1–P4)', 'PORT CONTROL (P1–P4)');
 
